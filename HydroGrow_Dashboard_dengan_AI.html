@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HydroGrow - Monitoring Hidroponik</title>
+<style>
+:root{--g:#1e684b;--dark:#194b38;--muted:#6b7c71;--bg:#f3f6f2;--red:#dc5656;--yellow:#d99a29;--green:#269b68}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:#263d30}
+.app{max-width:1050px;margin:auto;padding:22px}
+header{display:flex;align-items:center;gap:13px;margin-bottom:22px}.brand{flex:1}.brand h1{margin:0;color:var(--dark)}.brand p,.muted{color:var(--muted);font-size:12px}
+.pill{background:#fff0ee;color:#a33;border-radius:20px;padding:10px;font-size:12px}.pill.connected{background:#e0f3e8;color:#218455}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}button{cursor:pointer;border:0;border-radius:10px;padding:11px 15px;font-weight:bold;background:#edf2ed;color:#365645}
+nav button.active,.primary{background:var(--g);color:white}.page{display:none}.page.active{display:block}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}.panel{background:white;border-radius:18px;padding:21px;margin-bottom:16px;box-shadow:0 3px 15px #193f250b}
+.panel h2{color:var(--dark);font-size:19px;margin:0 0 16px}.big{font-size:42px;font-weight:bold;color:var(--dark);margin:12px 0}
+.bar{height:14px;border-radius:20px;background:#e9efea;overflow:hidden}.fill{height:100%;width:0;background:var(--yellow);transition:.2s}
+.scale{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:7px}
+.status{display:flex;gap:12px;align-items:center;padding:14px;border-radius:13px;margin-top:18px;background:#f1f4f1}.status p{margin:5px 0 0;font-size:13px;color:#586a5e}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.card{border:1px solid #edf0ed;border-radius:14px;padding:13px}
+.dot{height:14px;width:14px;border-radius:50%;margin-bottom:12px}.card h3{font-size:13px;color:#52675a;margin:0 0 7px}.state{font-size:20px;font-weight:bold}
+.card small{display:block;color:var(--muted);margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:12px 8px;border-bottom:1px solid #edf0ed}th{color:var(--muted)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;border-bottom:1px solid #edf0ed}
+.warning{background:#fff5e3;color:#815b1a;padding:14px;border-radius:12px;font-size:13px;line-height:1.5;margin-top:15px}
+.footer{text-align:center;color:#819087;font-size:12px;padding:8px}
+@media(max-width:700px){.app{padding:13px}.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr}.panel{padding:16px}.big{font-size:36px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div class="brand"><h1>HydroGrow</h1><p>SMART HYDROPONIC MONITORING · REAL-TIME MQTT</p></div>
+ <div class="pill" id="connection">MQTT: Menghubungkan...</div>
+</header>
+<nav>
+ <button class="active" data-page="overview">▦ Ringkasan</button>
+ <button data-page="history">▤ Riwayat</button>
+ <button data-page="settings">⚙ Koneksi</button>
+</nav>
+
+<section class="page active" id="overview">
+ <div class="grid">
+  <div class="panel">
+   <div class="muted">Nilai sensor saat ini (ADC)</div>
+   <h2 style="margin-top:8px">Reservoir Hidroponik</h2>
+   <div class="big" id="value">—</div>
+   <div class="bar"><div class="fill" id="fill"></div></div>
+   <div class="scale"><span>0 · ADC rendah</span><span>4095 · ADC tinggi</span></div>
+   <div class="status" id="status"><span id="symbol" style="font-size:26px">●</span><div><strong id="statusTitle">Menunggu data</strong><p id="description">Dashboard menunggu pesan dari ESP32.</p></div></div>
+   <p class="muted" id="lastUpdate">Belum menerima data sensor.</p>
+  </div>
+  <div class="panel">
+   <h2>Indikator perangkat</h2>
+   <div class="cards">
+    <div class="card"><div class="dot" id="dotRed"></div><h3>LED Merah</h3><div class="state" id="redState">OFF</div><small>Air berlebih</small></div>
+    <div class="card"><div class="dot" id="dotYellow"></div><h3>LED Kuning</h3><div class="state" id="yellowState">OFF</div><small>Air kurang</small></div>
+    <div class="card"><div class="dot" id="dotGreen"></div><h3>LED Hijau</h3><div class="state" id="greenState">OFF</div><small>Air cukup</small></div>
+   </div>
+   <div class="row"><strong>Status pompa (dari ESP32)</strong><strong id="pumpState">—</strong></div>
+  </div>
+ </div>
+ <div class="panel">
+
+  <h2>Hasil Prediksi Artificial Intelligence</h2>
+
+  <div class="row"><span>Prediksi kondisi air oleh AI</span><strong id="aiPrediction">Menunggu prediksi AI...</strong></div>
+
+  <p class="muted" id="aiDetail">Dashboard menunggu hasil analisis dari Python Random Forest.</p>
+
+  <p class="muted" id="aiLastUpdate">Belum menerima hasil prediksi AI.</p>
+
+ </div>
+
+ <div class="panel">
+  <h2>Aktivitas terbaru</h2>
+  <table><thead><tr><th>Waktu</th><th>Kondisi</th><th>Nilai ADC</th><th>Pompa</th></tr></thead><tbody id="recent"><tr><td colspan="4">Belum ada data.</td></tr></tbody></table>
+ </div>
+</section>
+
+<section class="page" id="history">
+ <div class="panel"><h2>Riwayat pembacaan sensor</h2>
+ <p class="muted">Riwayat tersimpan selama halaman dashboard ini terbuka.</p>
+ <table><thead><tr><th>Waktu</th><th>Kondisi</th><th>Nilai ADC</th><th>Pompa</th></tr></thead><tbody id="allHistory"><tr><td colspan="4">Belum ada data.</td></tr></tbody></table>
+ </div>
+</section>
+
+<section class="page" id="settings">
+ <div class="panel">
+  <h2>Pengaturan koneksi MQTT</h2>
+  <div class="row"><span>Broker WebSocket</span><strong>broker.hivemq.com:8000</strong></div>
+  <div class="row"><span>Topic sensor</span><strong>hidroponik/esp32_6065/waterlevel</strong></div>
+  <div class="row"><span>Topic prediksi AI</span><strong>hidroponik/esp32_6065/prediksi_ai</strong></div>
+  <div class="row"><span>Format data</span><strong>JSON</strong></div>
+  <div class="warning">Dashboard ini hanya menerima dan menampilkan data. Tombol kontrol pompa tidak disediakan agar dashboard tidak mengubah kondisi pompa secara tidak sengaja. Kontrol pompa tetap dilakukan oleh ESP32 berdasarkan sensor.</div>
+ </div>
+</section>
+<div class="footer">HydroGrow · Monitoring data sensor ESP32 melalui MQTT</div>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script>
+const MQTT_URL = "ws://broker.hivemq.com:8000/mqtt";
+const MQTT_TOPIC = "hidroponik/esp32_6065/waterlevel";
+const MQTT_AI_TOPIC = "hidroponik/esp32_6065/prediksi_ai";
+const historyData = [];
+const connectionEl = document.getElementById("connection");
+
+function setConnection(ok, message) {
+  connectionEl.textContent = "MQTT: " + message;
+  connectionEl.classList.toggle("connected", ok);
+}
+function addRow(item) {
+  const row = `<tr><td>${item.time}</td><td>${item.kondisi}</td><td>${item.nilai}</td><td>${item.pompa}</td></tr>`;
+  document.getElementById("recent").innerHTML = row + document.getElementById("recent").innerHTML;
+  document.getElementById("recent").querySelectorAll("tr").forEach((r,i)=>{if(i>=3)r.remove()});
+  historyData.unshift(item);
+  if(historyData.length>100) historyData.pop();
+  document.getElementById("allHistory").innerHTML = historyData.map(x =>
+    `<tr><td>${x.time}</td><td>${x.kondisi}</td><td>${x.nilai}</td><td>${x.pompa}</td></tr>`
+  ).join("");
+}
+function updateDashboard(data) {
+  const nilai = Number(data.nilai_air);
+  const kondisi = String(data.kondisi || "").toUpperCase();
+  const pompa = String(data.pompa || "—").toUpperCase();
+  if (!Number.isFinite(nilai) || !["KURANG","CUKUP","BERLEBIH"].includes(kondisi)) {
+    console.warn("Format pesan MQTT tidak sesuai:", data); return;
+  }
+  document.getElementById("value").textContent = nilai;
+  document.getElementById("fill").style.width = Math.max(0,Math.min(100,nilai/4095*100)) + "%";
+  const config = {
+    KURANG:{color:"#d99a29",bg:"#fff6e5",symbol:"⚠",desc:"Air kurang. Periksa pengisian reservoir."},
+    CUKUP:{color:"#269b68",bg:"#e6f5eb",symbol:"✓",desc:"Ketinggian air berada pada kondisi cukup."},
+    BERLEBIH:{color:"#dc5656",bg:"#fff0ee",symbol:"!",desc:"Air berlebih. Periksa kondisi reservoir."}
+  }[kondisi];
+  document.getElementById("fill").style.background = config.color;
+  document.getElementById("status").style.background = config.bg;
+  document.getElementById("symbol").textContent = config.symbol;
+  document.getElementById("symbol").style.color = config.color;
+  document.getElementById("statusTitle").textContent = "Air " + kondisi.toLowerCase();
+  document.getElementById("statusTitle").style.color = config.color;
+  document.getElementById("description").textContent = config.desc;
+  const states = {red:kondisi==="BERLEBIH",yellow:kondisi==="KURANG",green:kondisi==="CUKUP"};
+  for (const [key,on] of Object.entries(states)) {
+    document.getElementById(key+"State").textContent = on ? "ON" : "OFF";
+    document.getElementById(key+"State").style.color = on ? ({red:"#dc5656",yellow:"#d99a29",green:"#269b68"}[key]) : "#8c9990";
+    document.getElementById("dot"+key[0].toUpperCase()+key.slice(1)).style.background = on ? ({red:"#dc5656",yellow:"#d99a29",green:"#269b68"}[key]) : "#d5dcd7";
+  }
+  document.getElementById("pumpState").textContent = pompa;
+  document.getElementById("pumpState").style.color = pompa==="ON" ? "#218455" : "#8c9990";
+  const now = new Date();
+  const time = now.toLocaleTimeString("id-ID",{hour12:false});
+  document.getElementById("lastUpdate").textContent = "Data terakhir diterima: " + now.toLocaleString("id-ID");
+  addRow({time,kondisi,nilai,pompa});
+}
+
+function updateAIPrediction(data) {
+  const prediction = String(data.prediksi_ai || "").toUpperCase();
+  const sensorCondition = String(data.kondisi_sensor || "").toUpperCase();
+  const value = Number(data.nilai_air);
+
+  if (!["KURANG", "CUKUP", "BERLEBIH"].includes(prediction)) {
+    console.warn("Format prediksi AI tidak sesuai:", data);
+    return;
+  }
+
+  const colors = { KURANG:"#d99a29", CUKUP:"#269b68", BERLEBIH:"#dc5656" };
+  const descriptions = {
+    KURANG:"AI memperkirakan kondisi air KURANG.",
+    CUKUP:"AI memperkirakan kondisi air CUKUP.",
+    BERLEBIH:"AI memperkirakan kondisi air BERLEBIH."
+  };
+
+  const predictionEl = document.getElementById("aiPrediction");
+  predictionEl.textContent = prediction;
+  predictionEl.style.color = colors[prediction];
+
+  document.getElementById("aiDetail").textContent =
+    "Nilai sensor: " + (Number.isFinite(value) ? value : "—") +
+    " · Kondisi sensor: " + (sensorCondition || "—") +
+    " · " + descriptions[prediction];
+
+  document.getElementById("aiLastUpdate").textContent =
+    "Prediksi AI diterima: " + new Date().toLocaleString("id-ID");
+}
+
+document.querySelectorAll("nav button").forEach(button => button.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===button));
+  document.querySelectorAll(".page").forEach(page=>page.classList.toggle("active",page.id===button.dataset.page));
+});
+
+if (typeof mqtt === "undefined") {
+  setConnection(false,"Library MQTT tidak termuat");
+} else {
+  const client = mqtt.connect(MQTT_URL, {
+    clientId: "HydroGrowWeb_" + Math.random().toString(16).slice(2,10),
+    clean: true,
+    connectTimeout: 10000,
+    reconnectPeriod: 3000
+  });
+  client.on("connect", () => {
+    setConnection(true,"Terhubung");
+    client.subscribe([MQTT_TOPIC, MQTT_AI_TOPIC], {qos:0}, err => {
+      if (err) setConnection(false,"Gagal subscribe");
+    });
+  });
+  client.on("reconnect", () => setConnection(false,"Mencoba menyambung"));
+  client.on("offline", () => setConnection(false,"Offline"));
+  client.on("error", err => { console.error("MQTT error:",err); setConnection(false,"Koneksi gagal"); });
+  client.on("message", (topic, message) => {
+    try {
+      const data = JSON.parse(message.toString());
+
+      if (topic === MQTT_TOPIC) {
+        updateDashboard(data);
+      } else if (topic === MQTT_AI_TOPIC) {
+        updateAIPrediction(data);
+      }
+    } catch(e) {
+      console.error("Pesan MQTT bukan JSON valid:", message.toString());
+    }
+  });
+}
+</script>
+</body>
+</html>
